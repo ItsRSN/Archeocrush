@@ -1,0 +1,209 @@
+                                                                              // Full Archaeology Match-3 Game (Simplified Playable Version)
+// Self-contained: no external assets required
+// Uses colors as temporary sprites and placeholder sounds
+
+import { useState, useEffect, useRef } from "react";
+
+const TILE_TYPES = ["brush", "pottery", "bone", "statue", "tablet"];
+const COLORS = {
+  brush: "#d4a373",
+  pottery: "#cc7351",
+  bone: "#f0ead6",
+  statue: "#9c8c7b",
+  tablet: "#b5a27d",
+};
+
+const GRID_SIZE = 8;
+
+export default function Game() {
+  const [grid, setGrid] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [score, setScore] = useState(0);
+  const [money, setMoney] = useState(0);
+
+  const explosionSound = useRef(null);
+  const brushSound = useRef(null);
+
+  useEffect(() => {
+    explosionSound.current = new Audio();
+    brushSound.current = new Audio();
+    explosionSound.current.src = "data:audio/mp3;base64,//uQx...";
+    brushSound.current.src = "data:audio/mp3;base64,//uQx...";
+  }, []);
+
+  useEffect(() => {
+    const g = [];
+    for (let i = 0; i < GRID_SIZE; i++) {
+      const row = [];
+      for (let j = 0; j < GRID_SIZE; j++) {
+        row.push(randomTile());
+      }
+      g.push(row);
+    }
+    setGrid(g);
+  }, []);
+
+  function randomTile() {
+    return TILE_TYPES[Math.floor(Math.random() * TILE_TYPES.length)];
+  }
+
+  function swap(a, b) {
+    const g = [...grid.map(r => [...r])];
+    const temp = g[a.x][a.y];
+    g[a.x][a.y] = g[b.x][b.y];
+    g[b.x][b.y] = temp;
+    setGrid(g);
+  }
+
+  function handleClick(x, y) {
+    if (!selected) {
+      setSelected({ x, y });
+      return;
+    }
+
+    const dx = Math.abs(selected.x - x);
+    const dy = Math.abs(selected.y - y);
+
+    if (dx + dy !== 1) {
+      setSelected(null);
+      return;
+    }
+
+    swap(selected, { x, y });
+    setSelected(null);
+    setTimeout(checkMatches, 200);
+  }
+
+  function checkMatches() {
+    const g = [...grid.map(r => [...r])];
+    const toRemove = new Set();
+
+    for (let i = 0; i < GRID_SIZE; i++) {
+      for (let j = 0; j < GRID_SIZE - 2; j++) {
+        const a = g[i][j], b = g[i][j + 1], c = g[i][j + 2];
+        if (a === b && b === c) {
+          toRemove.add(`${i}-${j}`);
+          toRemove.add(`${i}-${j + 1}`);
+          toRemove.add(`${i}-${j + 2}`);
+        }
+      }
+    }
+
+    for (let j = 0; j < GRID_SIZE; j++) {
+      for (let i = 0; i < GRID_SIZE - 2; i++) {
+        const a = g[i][j], b = g[i + 1][j], c = g[i + 2][j];
+        if (a === b && b === c) {
+          toRemove.add(`${i}-${j}`);
+          toRemove.add(`${i + 1}-${j}`);
+          toRemove.add(`${i + 2}-${j}`);
+        }
+      }
+    }
+
+    if (toRemove.size === 0) return;
+
+    brushSound.current?.play();
+    setScore(s => s + toRemove.size * 10);
+    setMoney(m => m + toRemove.size * 2);
+
+    toRemove.forEach(key => {
+      const [i, j] = key.split("-").map(Number);
+      g[i][j] = null;
+    });
+
+    setGrid(g);
+    setTimeout(dropTiles, 150);
+  }
+
+  function dropTiles() {
+    const g = [...grid.map(r => [...r])];
+
+    for (let j = 0; j < GRID_SIZE; j++) {
+      for (let i = GRID_SIZE - 1; i >= 0; i--) {
+        if (g[i][j] === null) {
+          for (let k = i; k >= 0; k--) {
+            if (g[k][j] !== null) {
+              g[i][j] = g[k][j];
+              g[k][j] = null;
+              break;
+            }
+          }
+          if (g[i][j] === null) {
+            g[i][j] = randomTile();
+          }
+        }
+      }
+    }
+
+    setGrid(g);
+    setTimeout(checkMatches, 150);
+  }
+
+  function useDynamite() {
+    if (money < 50) return;
+    setMoney(m => m - 50);
+    explosionSound.current?.play();
+
+    const g = [...grid.map(r => [...r])];
+    const x = Math.floor(Math.random() * GRID_SIZE);
+    const y = Math.floor(Math.random() * GRID_SIZE);
+    g[x][y] = null;
+
+    setGrid(g);
+    setTimeout(dropTiles, 200);
+  }
+
+  function useSuperShovel() {
+    if (money < 100) return;
+    setMoney(m => m - 100);
+    const g = [...grid.map(r => [...r])];
+
+    for (let i = 0; i < GRID_SIZE; i++) {
+      for (let j = 0; j < GRID_SIZE; j++) {
+        if (Math.random() < 0.1) g[i][j] = null;
+      }
+    }
+
+    setGrid(g);
+    setTimeout(dropTiles, 200);
+  }
+
+  return (
+    <div style={{ padding: 20, fontFamily: "sans-serif", color: "white" }}>
+      <h1>Archeo Crush</h1>
+      <p>Score: {score} | Money: {money}</p>
+
+      <button onClick={useDynamite} style={{ marginRight: 10 }}>
+        Dynamite (50)
+      </button>
+      <button onClick={useSuperShovel}>Super Shovel (100)</button>
+
+      <div
+        style={{
+          marginTop: 20,
+          display: "grid",
+          gridTemplateColumns: `repeat(${GRID_SIZE}, 45px)`,
+          gap: "5px",
+        }}
+      >
+        {grid.map((row, i) =>
+          row.map((cell, j) => (
+            <div
+              key={`${i}-${j}`}
+              onClick={() => handleClick(i, j)}
+              style={{
+                width: 45,
+                height: 45,
+                background: cell ? COLORS[cell] : "black",
+                border: selected?.x === i && selected?.y === j ? "3px solid yellow" : "2px solid #333",
+                borderRadius: 8,
+                cursor: "pointer",
+                transition: "0.15s",
+              }}
+            />
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
